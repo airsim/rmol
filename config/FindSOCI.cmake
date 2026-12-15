@@ -10,6 +10,8 @@
 # Check for SOCI main header.
 find_path (_soci_incdir
 	NAMES soci/soci.h
+	HINTS ${SOCI_ROOT} ${SOCI_INCLUDEDIR}
+	PATH_SUFFIXES include
 )
 set (SOCI_INCLUDE_DIR "${_soci_incdir}")
 
@@ -79,7 +81,8 @@ if (SOCI_LIBRARY_DIR)
 else (SOCI_LIBRARY_DIR)
   find_library (SOCI_LIBRARIES
     NAMES ${CHECK_LIBRARIES}
-    PATH_SUFFIXES soci)
+    HINTS ${_soci_incdir}/.. ${SOCI_ROOT}
+    PATH_SUFFIXES lib lib64 soci)
 endif (SOCI_LIBRARY_DIR)
 
 ##

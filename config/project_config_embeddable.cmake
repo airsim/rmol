@@ -147,7 +147,7 @@ macro (set_project_options _build_doc _enable_tests _run_gcov)
 
   # Define OPENTREP_SAMPLE_DIR if the project is OPENTREP
   if ("${PROJECT_NAME}" STREQUAL "opentrep")
-    set (OPENTREP_SAMPLE_DIR ${INSTALL_DATA_DIR}/${PACKAGE}/data)
+    set (OPENTREP_SAMPLE_DIR ${INSTALL_SAMPLE_DIR})
   endif ("${PROJECT_NAME}" STREQUAL "opentrep")
 
   ##
@@ -613,29 +613,27 @@ macro (get_boost)
   set (Boost_USE_MULTITHREADED ON)
   set (Boost_USE_STATIC_RUNTIME OFF)
   # Boost.Python - Depending on the platforms, the component name differs.
-  # We try all of them, and the find_package() will retrieve just one
+  # We test version-specific components (e.g., python312, python314) and python3.
+  # Bare 'python' is deliberately omitted as Python 2 is obsolete and would
+  # incorrectly resolve to libboost_python27 on modern systems.
   if (NEED_PYTHON)
-    set (python_cpt_name0 "python")
+    set (BOOST_REQUIRED_COMPONENTS_FOR_PYEXT "")
+    #
+    if (Python3_VERSION_MAJOR AND Python3_VERSION_MINOR)
+      set (python_cpt_name2 "python${Python3_VERSION_MAJOR}${Python3_VERSION_MINOR}")
+      list (APPEND BOOST_REQUIRED_COMPONENTS_FOR_PYEXT ${python_cpt_name2})
+    endif (Python3_VERSION_MAJOR AND Python3_VERSION_MINOR)
     #
     if (Python3_VERSION_MAJOR)
       set (python_cpt_name1 "python${Python3_VERSION_MAJOR}")
+      list (APPEND BOOST_REQUIRED_COMPONENTS_FOR_PYEXT ${python_cpt_name1})
     endif (Python3_VERSION_MAJOR)
-    #
-    if (Python3_VERSION_MINOR)
-      set (python_cpt_name2 "python${Python3_VERSION_MAJOR}${Python3_VERSION_MINOR}")
-    endif (Python3_VERSION_MINOR)
   endif (NEED_PYTHON)
 
   # Boost components for (non-Python) libraries
   set (BOOST_REQUIRED_COMPONENTS_FOR_LIB
     date_time random iostreams serialization filesystem locale regex)
 
-  # Boost components for Python extensions
-  if (NEED_PYTHON)
-    set (BOOST_REQUIRED_COMPONENTS_FOR_PYEXT
-      ${python_cpt_name0} ${python_cpt_name1} ${python_cpt_name2})
-  endif (NEED_PYTHON)    
-  
   # Boost components for main (non-test) binaries
   set (BOOST_REQUIRED_COMPONENTS_FOR_BIN program_options)
 
@@ -665,20 +663,8 @@ macro (get_boost)
     if (NEED_PYTHON)
       # Boost has a single Python library, but its name depends on the
       # distribution, it can be libboost_python3 or libboost_python3x
-      if (Boost_PYTHON_LIBRARY)
-	set (BOOST_REQUIRED_COMPONENTS_FOR_PYEXT ${python_cpt_name0})
-	if (Python3_VERSION_MAJOR)
-	  list (REMOVE_ITEM BOOST_REQUIRED_COMPONENTS ${python_cpt_name1})
-	endif (Python3_VERSION_MAJOR)
-	if (Python3_VERSION_MINOR)
-	  list (REMOVE_ITEM BOOST_REQUIRED_COMPONENTS ${python_cpt_name2})
-	endif (Python3_VERSION_MINOR)
-      endif (Boost_PYTHON_LIBRARY)
-
-      #
       if (Boost_PYTHON${Python3_VERSION_MAJOR}_LIBRARY)
 	set (BOOST_REQUIRED_COMPONENTS_FOR_PYEXT ${python_cpt_name1})
-	list (REMOVE_ITEM BOOST_REQUIRED_COMPONENTS ${python_cpt_name0})
 	if (Python3_VERSION_MINOR)
 	  list (REMOVE_ITEM BOOST_REQUIRED_COMPONENTS ${python_cpt_name2})
 	endif (Python3_VERSION_MINOR)
@@ -687,7 +673,6 @@ macro (get_boost)
       #
       if (Boost_PYTHON${Python3_VERSION_MAJOR}${Python3_VERSION_MINOR}_LIBRARY)
 	set (BOOST_REQUIRED_COMPONENTS_FOR_PYEXT ${python_cpt_name2})
-	list (REMOVE_ITEM BOOST_REQUIRED_COMPONENTS ${python_cpt_name0})
 	if (Python3_VERSION_MAJOR)
 	  list (REMOVE_ITEM BOOST_REQUIRED_COMPONENTS ${python_cpt_name1})
 	endif (Python3_VERSION_MAJOR)
@@ -696,17 +681,21 @@ macro (get_boost)
       # Reporting
       message (STATUS "  + Retained Boost Python component: ${BOOST_REQUIRED_COMPONENTS_FOR_PYEXT}")
       
-      # Derive the Boost.Python component name (amoung Boost_PYTHON,
-      # Boost_PYTHON3, Boost_PYTHON3X)
+      # Derive the Boost.Python component name (amoung Boost_PYTHON3,
+      # Boost_PYTHON3X)
       string (TOUPPER ${BOOST_REQUIRED_COMPONENTS_FOR_PYEXT} _python_cpt)
 
       # Reporting
       message (STATUS "  + Boost Python component: Boost_${_python_cpt}")
 
       # Derive the Python version used by Boost.Python
-      if (${Boost_${_python_cpt}_LIBRARY} MATCHES "python([1-9])\\.?([0-9])?")
+      if (${Boost_${_python_cpt}_LIBRARY} MATCHES "python([1-9])\\.?([0-9]+)?")
 	set (Boost_PYTHON_VERSION "${CMAKE_MATCH_1}${CMAKE_MATCH_2}")
-      endif (${Boost_${_python_cpt}_LIBRARY} MATCHES "python([1-9])\\.?([0-9])?")
+      elseif (Python3_VERSION_MINOR)
+	set (Boost_PYTHON_VERSION "${Python3_VERSION_MAJOR}.${Python3_VERSION_MINOR}")
+      else ()
+	set (Boost_PYTHON_VERSION "${Python3_VERSION_MAJOR}")
+      endif ()
 
       # Reporting
       message (STATUS "  + Boost_PYTHON_VERSION: ${Boost_PYTHON_VERSION}")
@@ -757,11 +746,13 @@ macro (get_protobuf)
 
   set (Protobuf_FOUND False)
 
-  find_package (absl REQUIRED)
-  list (APPEND PROJ_DEP_LIBS_FOR_LIB absl::log_internal_message)
-  list (APPEND PROJ_DEP_LIBS_FOR_LIB absl::log_internal_check_op)
-  
   find_package (Protobuf ${_required_version} REQUIRED)
+  if (Protobuf_VERSION VERSION_GREATER_EQUAL "4.22.0")
+    find_package (absl REQUIRED)
+    list (APPEND PROJ_DEP_LIBS_FOR_LIB absl::log_internal_message)
+    list (APPEND PROJ_DEP_LIBS_FOR_LIB absl::log_internal_check_op)
+  endif ()
+
   if (Protobuf_LIBRARY)
     set (Protobuf_FOUND True)
   endif (Protobuf_LIBRARY)

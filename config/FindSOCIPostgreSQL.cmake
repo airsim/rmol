@@ -27,7 +27,8 @@ if (SOCIPostgreSQL_INCLUDE_DIR)
 else (SOCIPostgreSQL_INCLUDE_DIR)
   find_path (SOCIPostgreSQL_INCLUDE_DIR
     NAMES ${CHECK_HEADERS}
-    PATHS ${SOCI_INCLUDE_DIR})
+    HINTS ${SOCI_INCLUDE_DIR} ${SOCI_ROOT}
+    PATH_SUFFIXES include)
 endif (SOCIPostgreSQL_INCLUDE_DIR)
 
 # Check for SOCI PostgreSQL library
@@ -40,7 +41,8 @@ if (SOCIPostgreSQL_LIBRARY_DIR)
 else (SOCIPostgreSQL_LIBRARY_DIR)
   find_library (SOCIPostgreSQL_LIBRARIES
     NAMES ${CHECK_LIBRARIES}
-    PATH_SUFFIXES soci)
+    HINTS ${SOCI_INCLUDE_DIR}/.. ${SOCI_ROOT}
+    PATH_SUFFIXES lib lib64 soci)
 endif (SOCIPostgreSQL_LIBRARY_DIR)
 
 #
